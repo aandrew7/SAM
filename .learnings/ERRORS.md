@@ -57,3 +57,29 @@ Error: No such command "auth".
 - Related Files: none
 
 ---
+## [ERR-20260128-003] install-github-cli-apt
+
+**Logged**: 2026-01-28T10:30:00-08:00
+**Priority**: medium
+**Status**: pending
+**Area**: infra
+
+### Summary
+Attempted `apt-get install gh` after removing gitsome, but Ubuntu/Zorin focal repos do not provide package `gh` by default.
+
+### Error
+```
+E: Unable to locate package gh
+```
+
+### Context
+- OS appears Ubuntu 20.04 (focal) / Zorin.
+- Need to add GitHub CLI apt repo or install via alternative method.
+
+### Suggested Fix
+Add GitHub CLI apt repository (packages.github.com) then install `gh`.
+
+### Metadata
+- Reproducible: yes
+
+---

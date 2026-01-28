@@ -1,0 +1,37 @@
+# Secrets / local-only
+.env
+*.env
+*.key
+*.pem
+*.p12
+*.kdbx
+secrets*
+**/secrets.env
+
+# Local tool state
+.DS_Store
+*.log
+housekeeping.log
+
+# Large downloads / archives
+*.tar
+*.tar.gz
+*.tgz
+*.tar.xz
+*.zip
+*.deb
+
+# Bundled toolchains / extracted archives
+clang+llvm-*/
+
+# Canvas runtime artifacts
+canvas/
+
+# OS / editor / caches
+.vscode/
+.idea/
+__pycache__/
+node_modules/
+
+# Clawdbot runtime memory index (keep in ~/.clawdbot, not repo)
+*.sqlite
