@@ -1,0 +1,59 @@
+# ERRORS
+
+## [ERR-20260128-741] error-detector
+
+**Logged**: 2026-01-28T09:48:08Z
+**Priority**: medium
+**Status**: pending
+**Area**: infra
+
+### Summary
+Command `ls /does/not/exist` failed with a detectable error. Logged automatically via the error-detector hook.
+
+### Error
+```
+<no output captured>
+```
+
+### Context
+- Command: `ls /does/not/exist`
+- Output snapshot: (see above)
+- Source: hooks/error-detector
+
+### Suggested Fix
+Re-run the command with the expected inputs, inspect the captured output above, and update this entry with any findings or workarounds.
+
+### Metadata
+- Source: hooks/error-detector
+- Tags: self-improvement, automation, errors
+
+---
+
+## [ERR-20260128-002] github-cli-auth-subcommand-missing
+
+**Logged**: 2026-01-28T10:19:30-08:00
+**Priority**: medium
+**Status**: pending
+**Area**: infra
+
+### Summary
+`gh auth login` failed because the `gh` command on this machine is not GitHub CLI (it appears to be a different tool, likely “gitsome”), so it has no `auth` subcommand.
+
+### Error
+```
+Error: No such command "auth".
+```
+
+### Context
+- User ran: `gh auth login`
+- Current `gh --help` output shows “Configure gitsome”, which is not the official GitHub CLI.
+
+### Suggested Fix
+- Install official GitHub CLI (`gh`) and ensure it comes first in PATH.
+- Then authenticate and push again.
+
+### Metadata
+- Reproducible: yes
+- Related Files: none
+
+---
