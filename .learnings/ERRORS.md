@@ -83,3 +83,31 @@ Add GitHub CLI apt repository (packages.github.com) then install `gh`.
 - Reproducible: yes
 
 ---
+## [ERR-20260128-001] ssh-powershell-quoting
+
+**Logged**: 2026-01-28T21:55:00Z
+**Priority**: medium
+**Status**: pending
+**Area**: infra
+
+### Summary
+Bash command failed due to mismatched quoting when running PowerShell via ssh from bash -lc.
+
+### Error
+```
+/bin/bash: -c: line 0: syntax error near unexpected token `)'
+/bin/bash: -c: line 0: `bash -lc 'ssh -o BatchMode=yes -o ConnectTimeout=8 aandr@10.0.0.15 "powershell -NoProfile -Command \"(Get-ComputerInfo).WindowsProductName; (Get-ItemProperty -Path \'HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\').EditionID\""''
+```
+
+### Context
+- Needed Windows edition check before enabling RDP.
+- Multiple nested quoting layers (bash -lc inside bash -lc + ssh + PowerShell) caused the shell to mis-parse parentheses and quotes.
+
+### Suggested Fix
+Use simpler quoting (avoid nesting bash -lc) or use PowerShell `-EncodedCommand`.
+
+### Metadata
+- Reproducible: yes
+- Tags: ssh, powershell, quoting
+
+---
