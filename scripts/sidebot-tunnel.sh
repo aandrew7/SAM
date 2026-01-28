@@ -13,9 +13,25 @@ is_listening() {
   lsof -iTCP:${LOCAL_PORT} -sTCP:LISTEN -n -P >/dev/null 2>&1
 }
 
-if is_listening; then
+restart=0
+if [[ "${1:-}" == "--restart" ]]; then
+  restart=1
+fi
+
+if is_listening && [[ $restart -eq 0 ]]; then
   echo "Tunnel already listening on 127.0.0.1:${LOCAL_PORT}"
   exit 0
+fi
+
+# If something is already listening and we asked for restart, kill previous PID if we have it.
+if is_listening && [[ $restart -eq 1 ]]; then
+  if [[ -f "$PIDFILE" ]]; then
+    oldpid=$(cat "$PIDFILE" 2>/dev/null || true)
+    if [[ -n "${oldpid:-}" ]]; then
+      kill "$oldpid" >/dev/null 2>&1 || true
+      sleep 0.2
+    fi
+  fi
 fi
 
 # If PID file exists but no listener, remove it.

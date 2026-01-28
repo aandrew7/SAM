@@ -3,18 +3,26 @@ set -euo pipefail
 
 # Send a message to SideBot (agent:main:main on the Acer Gateway) via SSH tunnel.
 # Token is read from the Acer each run (not stored locally).
+#
+# Convention for 3-way conversations:
+#   - Use a clear prefix in the message body, e.g.:
+#       "SAM→SideBot: ..."  (messages sent by this script)
+#       "NINETENTWO→SideBot: ..." (messages you send directly)
 
 ACER_SSH_TARGET=${ACER_SSH_TARGET:-"aandr@10.0.0.15"}
 LOCAL_PORT=${SIDEBOT_LOCAL_PORT:-18790}
 SESSION_ID=${SIDEBOT_SESSION_ID:-"803e5e1f-4864-4faf-8371-b4868a38a11e"}
 SESSION_KEY=${SIDEBOT_SESSION_KEY:-"agent:main:main"}
+FROM_TAG=${SIDEBOT_FROM_TAG:-"SAM→SideBot"}
 
 if [[ $# -lt 1 ]]; then
   echo "Usage: $0 \"message to SideBot\"" >&2
+  echo "Tip: set SIDEBOT_FROM_TAG=\"SAM→SideBot\" (default)" >&2
   exit 2
 fi
 
-MSG="$*"
+RAW_MSG="$*"
+MSG="$FROM_TAG: $RAW_MSG"
 
 # Ensure tunnel
 "$(dirname "$0")/sidebot-tunnel.sh" >/dev/null
