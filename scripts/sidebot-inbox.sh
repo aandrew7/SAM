@@ -119,8 +119,53 @@ PY
       echo "$ctx"
       echo
     } >> "$ARCHIVE_FILE"
-    # crude retention: keep archive from exploding
-    tail -n 4000 "$ARCHIVE_FILE" > "$ARCHIVE_FILE.tmp" 2>/dev/null || true
+    # Retention: drop entries older than 48 hours (by header timestamp).
+    # Format is:
+    #   ===== 2026-01-29T04:40:12-08:00 =====
+    #   <ctx>
+    #
+    # Keep only blocks whose header timestamp is within the last 48h.
+    python3 - "$ARCHIVE_FILE" <<'PY'
+import sys
+from datetime import datetime, timedelta, timezone
+
+path=sys.argv[1]
+cutoff=datetime.now(timezone.utc)-timedelta(hours=48)
+
+out=[]
+cur=[]
+cur_ts=None
+
+def flush():
+    global cur,cur_ts
+    if not cur:
+        return
+    if cur_ts is None or cur_ts >= cutoff:
+        out.extend(cur)
+    cur=[]
+    cur_ts=None
+
+with open(path,'r',encoding='utf-8',errors='ignore') as f:
+    for line in f:
+        if line.startswith('===== ') and line.rstrip().endswith(' ====='):
+            flush()
+            # parse ISO between markers
+            s=line.strip()[6:-6].strip()
+            try:
+                dt=datetime.fromisoformat(s)
+                if dt.tzinfo is None:
+                    dt=dt.replace(tzinfo=timezone.utc)
+                cur_ts=dt.astimezone(timezone.utc)
+            except Exception:
+                cur_ts=None
+            cur=[line]
+        else:
+            cur.append(line)
+flush()
+
+with open(path+'.tmp','w',encoding='utf-8') as f:
+    f.writelines(out)
+PY
     mv -f "$ARCHIVE_FILE.tmp" "$ARCHIVE_FILE" 2>/dev/null || true
   fi
 
