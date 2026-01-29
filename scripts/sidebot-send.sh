@@ -24,34 +24,76 @@ fi
 RAW_MSG="$*"
 MSG="$FROM_TAG: $RAW_MSG"
 
-# Ensure tunnel
-"$(dirname "$0")/sidebot-tunnel.sh" >/dev/null
+tunnel() {
+  "$(dirname "$0")/sidebot-tunnel.sh" "$@" >/dev/null
+}
 
-# Read token from Acer gateway.cmd
-LINE=$(ssh -o BatchMode=yes "$ACER_SSH_TARGET" \
-  "cmd /c findstr /I CLAWDBOT_GATEWAY_TOKEN %USERPROFILE%\\.clawdbot\\gateway.cmd" \
-  | tr -d "\r")
-TOKEN=${LINE#*=}
-TOKEN=$(echo -n "$TOKEN" | tr -d " \n")
-if [[ ${#TOKEN} -lt 20 ]]; then
-  echo "Failed to read Acer gateway token (got len=${#TOKEN})." >&2
-  exit 1
+read_token() {
+  local line token
+  line=$(ssh -o BatchMode=yes "$ACER_SSH_TARGET" \
+    "cmd /c findstr /I CLAWDBOT_GATEWAY_TOKEN %USERPROFILE%\\.clawdbot\\gateway.cmd" \
+    | tr -d "\r")
+  token=${line#*=}
+  token=$(echo -n "$token" | tr -d " \n")
+  if [[ ${#token} -lt 20 ]]; then
+    echo "Failed to read Acer gateway token (got len=${#token})." >&2
+    return 1
+  fi
+  echo -n "$token"
+}
+
+health_ok() {
+  local token="$1"
+  clawdbot gateway health \
+    --url "ws://127.0.0.1:${LOCAL_PORT}" \
+    --token "$token" \
+    --timeout 2000 \
+    >/dev/null 2>&1
+}
+
+send_once() {
+  local token="$1"
+  local idemp params
+  idemp="sidebot-$(date +%s%N)"
+  params=$(jq -nc \
+    --arg msg "$MSG" \
+    --arg sid "$SESSION_ID" \
+    --arg sk "$SESSION_KEY" \
+    --arg idem "$idemp" \
+    '{message:$msg, sessionId:$sid, sessionKey:$sk, channel:"webchat", deliver:false, timeout:600, idempotencyKey:$idem}'
+  )
+
+  clawdbot gateway call agent \
+    --url "ws://127.0.0.1:${LOCAL_PORT}" \
+    --token "$token" \
+    --params "$params" \
+    --expect-final \
+    --timeout 120000 \
+    --json \
+  | jq -r '.result.payloads[]?.text? // empty'
+}
+
+# Ensure tunnel, then read token.
+tunnel
+TOKEN=$(read_token)
+
+# If health check fails (stale tunnel / wrong listener), restart tunnel once and retry.
+if ! health_ok "$TOKEN"; then
+  tunnel --restart
+  TOKEN=$(read_token)
+  health_ok "$TOKEN" || {
+    echo "SideBot gateway still unhealthy after tunnel restart." >&2
+    exit 1
+  }
 fi
 
-IDEMP="sidebot-$(date +%s%N)"
-PARAMS=$(jq -nc \
-  --arg msg "$MSG" \
-  --arg sid "$SESSION_ID" \
-  --arg sk "$SESSION_KEY" \
-  --arg idem "$IDEMP" \
-  '{message:$msg, sessionId:$sid, sessionKey:$sk, channel:"webchat", deliver:false, timeout:600, idempotencyKey:$idem}'
-)
-
-clawdbot gateway call agent \
-  --url "ws://127.0.0.1:${LOCAL_PORT}" \
-  --token "$TOKEN" \
-  --params "$PARAMS" \
-  --expect-final \
-  --timeout 120000 \
-  --json \
-| jq -r '.result.payloads[]?.text? // empty'
+# Try send; on auth/tunnel failure, restart tunnel once and retry.
+if ! send_once "$TOKEN"; then
+  tunnel --restart
+  TOKEN=$(read_token)
+  health_ok "$TOKEN" || {
+    echo "SideBot gateway unhealthy after send failure + tunnel restart." >&2
+    exit 1
+  }
+  send_once "$TOKEN"
+fi
