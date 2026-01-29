@@ -20,6 +20,7 @@ SIDEBOT_SESSION_FILE_WIN=${SIDEBOT_SESSION_FILE_WIN:-"C:\\Users\\aandr\\.clawdbo
 
 STATE_DIR=${SIDEBOT_WATCH_STATE_DIR:-"/home/greatcreations/clawd/.sidebot-watch"}
 STATE_FILE="$STATE_DIR/unanswered_state"
+ARCHIVE_FILE=${SIDEBOT_INBOX_ARCHIVE_FILE:-"$STATE_DIR/last48h.log"}
 
 TAIL_LINES=${SIDEBOT_INBOX_TAIL_LINES:-600}
 WINDOW=${SIDEBOT_INBOX_WINDOW:-12}
@@ -107,6 +108,22 @@ PY
   if [[ -n "$last_id" ]]; then
     echo -n "$last_id" > "$STATE_FILE"
   fi
+
+  # Append ctx (minus marker) to a rolling local archive for SAM to review.
+  mkdir -p "$STATE_DIR"
+  ts=$(date -Is)
+  ctx=$(printf '%s\n' "$out" | grep -v '^SIDEBOT_LAST_ASSISTANT_ID=' || true)
+  if [[ -n "$ctx" ]]; then
+    {
+      echo "===== $ts ====="
+      echo "$ctx"
+      echo
+    } >> "$ARCHIVE_FILE"
+    # crude retention: keep archive from exploding
+    tail -n 4000 "$ARCHIVE_FILE" > "$ARCHIVE_FILE.tmp" 2>/dev/null || true
+    mv -f "$ARCHIVE_FILE.tmp" "$ARCHIVE_FILE" 2>/dev/null || true
+  fi
+
   # Print everything except the marker line
   printf '%s\n' "$out" | grep -v '^SIDEBOT_LAST_ASSISTANT_ID=' || true
 }
