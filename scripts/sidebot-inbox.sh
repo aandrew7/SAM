@@ -1,34 +1,80 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# sidebot-inbox.sh (handoff detector)
+# sidebot-inbox.sh (robust handoff detector)
 #
-# This script is used by the SideBotHandoff cron job.
-# It should emit context ONLY when SideBot produced something new that needs SAM.
-#
-# Implementation note:
-# - We delegate detection to the proven scripts/sidebot-watch.sh logic (stateful).
-# - When sidebot-watch.sh emits something, we treat that as the handoff context.
-# - We also append each handoff context to a local rolling 48h archive.
+# Emits a handoff context block when SideBot (assistant) spoke last in the SideBot session log.
+# This implementation intentionally avoids JSON parsing because the session JSONL may contain
+# literal newlines inside text fields, which breaks strict JSON parsing.
+
+ACER_SSH_TARGET=${ACER_SSH_TARGET:-"aandr@10.0.0.15"}
+SIDEBOT_SESSION_FILE_WIN=${SIDEBOT_SESSION_FILE_WIN:-"C:\\Users\\aandr\\.clawdbot\\agents\\main\\sessions\\803e5e1f-4864-4faf-8371-b4868a38a11e.jsonl"}
 
 STATE_DIR=${SIDEBOT_WATCH_STATE_DIR:-"/home/greatcreations/clawd/.sidebot-watch"}
+STATE_FILE="$STATE_DIR/unanswered_state"
 ARCHIVE_FILE=${SIDEBOT_INBOX_ARCHIVE_FILE:-"$STATE_DIR/last48h.log"}
+
+TAIL_LINES=${SIDEBOT_INBOX_TAIL_LINES:-400}
+CONTEXT_LINES=${SIDEBOT_INBOX_CONTEXT_LINES:-80}
 
 mkdir -p "$STATE_DIR"
 
-ctx=$(bash "$(dirname "$0")/sidebot-watch.sh" || true)
+# Fetch last N lines from Acer.
+RAW=$(
+  ssh \
+    -o BatchMode=yes \
+    -o ConnectTimeout=5 \
+    -o ServerAliveInterval=5 \
+    -o ServerAliveCountMax=1 \
+    "$ACER_SSH_TARGET" \
+    "cmd /c powershell -NoProfile -Command \"Get-Content -LiteralPath \\\"$SIDEBOT_SESSION_FILE_WIN\\\" -Tail $TAIL_LINES\"" \
+  | tr -d '\r' \
+  || true
+)
 
-# If nothing new, emit nothing.
-if [[ -z "${ctx:-}" ]]; then
+[[ -z "${RAW:-}" ]] && exit 0
+
+# Determine last speaker by scanning backwards for a role marker on any line.
+last_role=$(printf '%s\n' "$RAW" | tac | grep -m1 -oE '"role":"(assistant|user)"' | head -n 1 | sed -E 's/.*"role":"(assistant|user)".*/\1/' || true)
+
+# Only hand off when assistant spoke last.
+[[ "$last_role" != "assistant" ]] && exit 0
+
+# Find the most recent assistant message id (best-effort: same line as role, otherwise nearest id above).
+last_assistant_line=$(printf '%s\n' "$RAW" | tac | grep -m1 -n '"role":"assistant"' || true)
+# last_assistant_line format: <lineNo>:<content>
+line_no_from_bottom=${last_assistant_line%%:*}
+line_content=${last_assistant_line#*:}
+
+last_id=$(printf '%s\n' "$line_content" | sed -n 's/.*"id":"\([^"]\+\)".*/\1/p' | head -n 1)
+if [[ -z "${last_id:-}" ]]; then
+  # fallback: search within a small window near that line
+  last_id=$(printf '%s\n' "$RAW" | tac | head -n $((line_no_from_bottom+5)) | grep -m1 -oE '"id":"[^"]+"' | head -n 1 | sed -E 's/"id":"([^"]+)"/\1/' || true)
+fi
+
+# Dedup using state file.
+last_seen_id=""
+if [[ -f "$STATE_FILE" ]]; then
+  last_seen_id=$(cat "$STATE_FILE" 2>/dev/null || true)
+fi
+
+if [[ -n "${last_id:-}" ]] && [[ "$last_id" == "$last_seen_id" ]]; then
   exit 0
 fi
 
-# Normalize: sidebot-watch.sh already emits a header + relevant lines.
-# Wrap it into our expected marker so the cron prompt can key off it.
+if [[ -n "${last_id:-}" ]]; then
+  echo -n "$last_id" > "$STATE_FILE"
+else
+  # If we couldn't extract an id, still write a marker hash to prevent loops.
+  printf '%s' "$line_content" | sha256sum | awk '{print $1}' > "$STATE_FILE" 2>/dev/null || true
+fi
+
+ctx=$(printf '%s\n' "$RAW" | tail -n "$CONTEXT_LINES")
+
 out=$'SIDEBOT_UNANSWERED_ASSISTANT\n'
 out+="$ctx"
 
-# Append to rolling archive with strict 48h pruning.
+# Append to 48h archive and prune by timestamp markers.
 ts=$(date -Is)
 {
   echo "===== $ts ====="
@@ -39,7 +85,6 @@ ts=$(date -Is)
 python3 - "$ARCHIVE_FILE" <<'PY'
 import sys
 from datetime import datetime, timedelta, timezone
-
 path=sys.argv[1]
 cutoff=datetime.now(timezone.utc)-timedelta(hours=48)
 
@@ -72,7 +117,6 @@ with open(path,'r',encoding='utf-8',errors='ignore') as f:
         else:
             cur.append(line)
 flush()
-
 with open(path+'.tmp','w',encoding='utf-8') as f:
     f.writelines(out)
 PY
