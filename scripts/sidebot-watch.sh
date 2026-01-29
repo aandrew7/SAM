@@ -1,0 +1,96 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Poll SideBot's Acer session log for new messages addressed to SAM.
+# Designed for use by a cron job. Emits nothing if no new messages.
+#
+# State is stored locally so we only report new lines.
+
+ACER_SSH_TARGET=${ACER_SSH_TARGET:-"aandr@10.0.0.15"}
+SIDEBOT_SESSION_FILE_WIN=${SIDEBOT_SESSION_FILE_WIN:-"C:\\Users\\aandr\\.clawdbot\\agents\\main\\sessions\\803e5e1f-4864-4faf-8371-b4868a38a11e.jsonl"}
+STATE_DIR=${SIDEBOT_WATCH_STATE_DIR:-"/home/greatcreations/clawd/.sidebot-watch"}
+STATE_FILE="$STATE_DIR/state"
+LINES=${SIDEBOT_WATCH_TAIL_LINES:-400}
+
+mkdir -p "$STATE_DIR"
+
+# Fetch last N lines from the session jsonl on Acer.
+# Note: we keep it simple/robust by tailing; no fragile byte offsets over SSH.
+WIN_PATH_ESC=${SIDEBOT_SESSION_FILE_WIN//\/\\}
+RAW=$(
+  ssh -o BatchMode=yes "$ACER_SSH_TARGET" \
+    "cmd /c powershell -NoProfile -Command \"Get-Content -LiteralPath \\\"$WIN_PATH_ESC\\\" -Tail $LINES\"" \
+  | tr -d '\r' \
+  || true
+)
+
+# Parse jsonl and extract only assistant text messages.
+# Each line is a JSON object; we only care about message.role=="assistant" and content[].type=="text".
+FILTERED=$(python3 - <<'PY'
+import json,sys
+raw = sys.stdin.read().splitlines()
+out=[]
+for line in raw:
+    line=line.strip()
+    if not line.startswith('{'):
+        continue
+    try:
+        obj=json.loads(line)
+    except Exception:
+        continue
+    if obj.get('type')!='message':
+        continue
+    msg=obj.get('message') or {}
+    if msg.get('role')!='assistant':
+        continue
+    for c in (msg.get('content') or []):
+        if isinstance(c, dict) and c.get('type')=='text':
+            text=c.get('text') or ''
+            if text.startswith('SideBot'):
+                out.append(text)
+print('\n'.join(out))
+PY
+<<< "$RAW")
+
+# Nothing relevant found.
+if [[ -z "$FILTERED" ]]; then
+  exit 0
+fi
+
+LAST_SEEN=""
+if [[ -f "$STATE_FILE" ]]; then
+  LAST_SEEN=$(cat "$STATE_FILE" || true)
+fi
+
+# If we have a last seen marker, only emit lines after it.
+# Strategy: find LAST_SEEN as a literal line; emit subsequent lines.
+OUT="$FILTERED"
+if [[ -n "$LAST_SEEN" ]]; then
+  OUT=$(awk -v last="$LAST_SEEN" '
+    BEGIN{found=0}
+    $0==last {found=1; next}
+    found==1 {print}
+  ' <(printf '%s\n' "$FILTERED") || true)
+fi
+
+# Update state with the latest line in FILTERED.
+NEW_LAST=$(printf '%s\n' "$FILTERED" | tail -n 1)
+echo "$NEW_LAST" > "$STATE_FILE"
+
+# Only alert if there's new output.
+if [[ -z "$OUT" ]]; then
+  exit 0
+fi
+
+# Prioritize messages explicitly addressed to SAM.
+SAM_OUT=$(printf '%s\n' "$OUT" | grep -E "SideBot→SAM:" || true)
+
+if [[ -n "$SAM_OUT" ]]; then
+  printf '%s\n' "SIDEBOT_ALERT: New message(s) for SAM:" 
+  printf '%s\n' "$SAM_OUT"
+  exit 0
+fi
+
+# Otherwise: print any SideBot lines (general).
+printf '%s\n' "SIDEBOT_NOTE: New SideBot activity:" 
+printf '%s\n' "$OUT"
