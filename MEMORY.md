@@ -32,6 +32,13 @@ To avoid confusion in SideBot’s chat:
 - Messages *from SideBot* should start with `SideBot:`.
 - If you want a true 3‑way thread inside SideBot’s chat, you tell SideBot who a message is for:
   - `SideBot→SAM:` or `SideBot→NINETENTWO:`
+- Treat `@SAM` in SideBot chat as *addressed to SAM* (same as `SideBot→SAM:`).
+
+## SideBotWatcher (24/7 monitoring)
+- A cron job on gczorin polls SideBot’s session log every minute and posts to the main session when new lines appear.
+- If SideBot chat contains `SideBot→SAM:` (or `@SAM`), SAM should respond in SideBot chat promptly.
+- Watcher script: `scripts/sidebot-watch.sh`
+- Cron job: “SideBot chat watcher” (id `5760b22a-f5e7-4fa9-9667-1110dccdf28a`).
 
 ## Current Workstreams
 - Hybrid networking (Linux + Windows) + Samba file sharing.
