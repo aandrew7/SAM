@@ -24,12 +24,15 @@ RAW=$(
   || true
 )
 
-# Parse jsonl and extract only assistant text messages.
-# Each line is a JSON object; we only care about message.role=="assistant" and content[].type=="text".
+# Parse jsonl and extract lines relevant to SAM.
+# We watch BOTH:
+# - SideBot assistant messages addressed to SAM (SideBot→SAM: / @SAM)
+# - User messages that mention @SAM (so SAM can respond even if SideBot hasn't replied yet)
 FILTERED=$(python3 - <<'PY'
-import json,sys
+import json,sys,re
 raw = sys.stdin.read().splitlines()
 out=[]
+want_re = re.compile(r'(^SideBot.*→SAM:)|(@SAM)')
 for line in raw:
     line=line.strip()
     if not line.startswith('{'):
@@ -41,13 +44,15 @@ for line in raw:
     if obj.get('type')!='message':
         continue
     msg=obj.get('message') or {}
-    if msg.get('role')!='assistant':
-        continue
+    role=msg.get('role')
     for c in (msg.get('content') or []):
         if isinstance(c, dict) and c.get('type')=='text':
-            text=c.get('text') or ''
-            if text.startswith('SideBot'):
-                out.append(text)
+            text=(c.get('text') or '').strip()
+            if not text:
+                continue
+            if want_re.search(text):
+                # Tag by role to make routing clear
+                out.append(f"{role}: {text}")
 print('\n'.join(out))
 PY
 <<< "$RAW")
