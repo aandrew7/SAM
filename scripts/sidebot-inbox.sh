@@ -29,7 +29,12 @@ mkdir -p "$STATE_DIR"
 
 WIN_PATH_ESC=${SIDEBOT_SESSION_FILE_WIN//\/\\}
 RAW=$(
-  ssh -o BatchMode=yes "$ACER_SSH_TARGET" \
+  ssh \
+    -o BatchMode=yes \
+    -o ConnectTimeout=5 \
+    -o ServerAliveInterval=5 \
+    -o ServerAliveCountMax=1 \
+    "$ACER_SSH_TARGET" \
     "cmd /c powershell -NoProfile -Command \"Get-Content -LiteralPath \\\"$WIN_PATH_ESC\\\" -Tail $TAIL_LINES\"" \
   | tr -d '\r' \
   || true
