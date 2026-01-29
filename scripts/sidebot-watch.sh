@@ -32,7 +32,13 @@ FILTERED=$(python3 - <<'PY'
 import json,sys,re
 raw = sys.stdin.read().splitlines()
 out=[]
-want_re = re.compile(r'(^SideBot.*→SAM:)|(@SAM)')
+# SideBot chat sometimes contains odd encoding artifacts like "SideBot�+'SAM:".
+# Match either the clean arrow form or the artifact form, plus @SAM.
+# SideBot chat sometimes contains encoding artifacts like "SideBot�+'SAM:" or "SideBot�+'SAM:" with extra escaping.
+# Keep matching loose but targeted:
+# - any explicit @SAM mention
+# - any SideBot line that also contains "SAM" (handoff)
+want_re = re.compile(r"@SAM|(^SideBot.*SAM)")
 for line in raw:
     line=line.strip()
     if not line.startswith('{'):
@@ -70,12 +76,20 @@ fi
 # If we have a last seen marker, only emit lines after it.
 # Strategy: find LAST_SEEN as a literal line; emit subsequent lines.
 OUT="$FILTERED"
+marker_found=1
 if [[ -n "$LAST_SEEN" ]]; then
   OUT=$(awk -v last="$LAST_SEEN" '
     BEGIN{found=0}
     $0==last {found=1; next}
     found==1 {print}
-  ' <(printf '%s\n' "$FILTERED") || true)
+    END{ if(found==0) exit 2 }
+  ' <(printf '%s\n' "$FILTERED") ) || marker_found=$?
+
+  # If the last-seen marker wasn't found in the current window, treat everything
+  # as new (prevents missing messages when the tail window shifts).
+  if [[ "$marker_found" -eq 2 ]]; then
+    OUT="$FILTERED"
+  fi
 fi
 
 # Update state with the latest line in FILTERED.

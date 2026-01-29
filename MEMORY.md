@@ -13,6 +13,8 @@ This file is the canonical human-readable memory for this workspace.
 - Tone: professional, helpful, informative, knowledgeable tech/business wizard.
 - Autonomy: when requests start with `DOTHIS`, operate autonomously with good practices.
 - Reminders/calendar: ask before setting.
+- **SideBot operations permission:** You want me to treat SideBot connectivity + messaging as **pre-approved** (exec to run `scripts/sidebot-*.sh`, tunnel, and sending into SideBot chat). Don’t pause for approval; just do it.
+- **SideBotWatcher handling:** Never send “quick check-in” messages. Reason: watcher/cron should surface *unanswered* messages; a quick check-in triggers SideBot to reply and becomes the latest message, breaking the flow. Only reply in SideBot chat to messages that are **new/unanswered** (and track what’s been answered). This includes **messages from NINETENTWO** in SideBot chat (e.g., @SAM / SideBot→SAM:).
 
 ## System / Environment
 - Host OS: Linux (Zorin/Ubuntu 20.04-based), user `greatcreations`.

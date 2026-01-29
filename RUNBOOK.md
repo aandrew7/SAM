@@ -6,6 +6,12 @@ This file is the shared **operational runbook + task handoff board** for the 3�
 - **SAM** (this gczorin Clawdbot)
 - **SideBot** (Acer Clawdbot)
 
+## SideBot Rules (must-follow)
+**Rule: Tasks, not commands.**
+- When requesting help from SAM, SideBot must describe the *task/outcome needed* (what to verify, what evidence to collect, what state to reach).
+- SideBot must **not** propose specific shell/PowerShell commands unless explicitly asked.
+- If SideBot needs something run client-side, it should ask for the *result/artifacts* (exact log lines, error text, screenshots, etc.), not the command to produce them.
+
 Use it to:
 - track “who owns what” without re-explaining context
 - run quick health checks (gateway/node/SSH/DNS)

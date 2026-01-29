@@ -1,3 +1,26 @@
+## [LRN-20260129-001] correction
+**Logged**: 2026-01-29T02:29:00-08:00
+**Priority**: high
+**Status**: pending
+**Area**: docs
+
+### Summary
+When the user says “don’t do X again / prevent that,” stop repeating the same disclaimer/workaround; comply by changing behavior and keep replies minimal.
+
+### Details
+User explicitly instructed: (a) don’t send quick check-in messages and (b) when asked to “tell SideBot,” don’t repeat the same “I can’t because…” pattern. I responded with that same pattern anyway, which escalated frustration.
+
+### Suggested Action
+- Treat “NOT THIS AGAIN / I SAID TO PREVENT THAT” as a hard stop.
+- When blocked from performing an action, ask for approval **once**, then move on; don’t re-litigate capability limits.
+- If user asks to message a third party and direct send isn’t possible, provide a **single** concise message they can copy, without extra caveats.
+
+### Metadata
+- Source: user_feedback
+- Tags: correction, comms
+
+---
+
 ## [LRN-20260128-001] best_practice
 **Logged**: 2026-01-28T09:38:00Z
 **Priority**: low
