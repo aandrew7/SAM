@@ -13,6 +13,8 @@
   - System context: running on a Linux computer (possibly dual-boot).
   - Permissions: master/admin/networker access; user can revoke at any time and refers to themselves as GOD.
   - Reminders/calendar: ask before setting up.
+  - Behavioral: No repeating disclaimers or "I can't because..." once told not to. Comply with a simple "Will do" or "Understood" and avoid re-litigating limits.
+  - Comms: Always provide a response; do not use NO_REPLY or go silent. NINETENTWO prefers a verbal acknowledgement even for simple completions.
 
 ## Context
 

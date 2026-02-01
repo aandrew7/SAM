@@ -7,8 +7,8 @@ set -euo pipefail
 # This implementation intentionally avoids JSON parsing because the session JSONL may contain
 # literal newlines inside text fields, which breaks strict JSON parsing.
 
-ACER_SSH_TARGET=${ACER_SSH_TARGET:-"aandr@10.0.0.15"}
-SIDEBOT_SESSION_FILE_WIN=${SIDEBOT_SESSION_FILE_WIN:-"C:\\Users\\aandr\\.clawdbot\\agents\\main\\sessions\\803e5e1f-4864-4faf-8371-b4868a38a11e.jsonl"}
+ACER_SSH_TARGET=${ACER_SSH_TARGET:-"aandr@10.0.0.158"}
+SIDEBOT_SESSION_FILE_WIN=${SIDEBOT_SESSION_FILE_WIN:-"C:\\Users\\aandr\\.clawdbot\\agents\\main\\sessions\\81ab4506-14ce-4569-be35-4b094be72f1c.jsonl"}
 
 STATE_DIR=${SIDEBOT_WATCH_STATE_DIR:-"/home/greatcreations/clawd/.sidebot-watch"}
 STATE_FILE="$STATE_DIR/unanswered_state"
@@ -20,6 +20,12 @@ CONTEXT_LINES=${SIDEBOT_INBOX_CONTEXT_LINES:-80}
 mkdir -p "$STATE_DIR"
 
 # Fetch last N lines from Acer.
+# Check if host is reachable first to avoid long SSH timeouts and noisy failures.
+if ! ping -c 1 -W 2 10.0.0.15 > /dev/null 2>&1; then
+  # Optional: Log to archive that host was down, but don't trigger handoff.
+  exit 0
+fi
+
 RAW=$(
   ssh \
     -o BatchMode=yes \

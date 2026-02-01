@@ -7,4 +7,7 @@
 - When you run the review script manually, it prints a breakdown of tracked entries by file/status/priority plus a short list of pending summaries so you can instantly see what to resolve or promote to `AGENTS.md`/`CLAUDE.md`/`.github/copilot-instructions.md`.
 - The Eden Network Custodianship Mission is documented in `network-mission.md` so the goals, tooling plans, scripting cadence, and guardrails stay visible as part of my caretaker agenda.[^1]
 
+## Known Issues (Resolved)
+- **Gateway Token Mismatch (ERR-20260129-001):** Verified that `gateway.remote.token` and `gateway.auth.token` are now synced in `~/.clawdbot/clawdbot.json`. Session tools and SideBot inbox operations are functional.
+
 [^1]: `network-mission.md` describes the multi-step plan for unifying Eden’s LAN, tooling readiness, diagnostics, script/skill building, and the boundary rules for touching non-network files.

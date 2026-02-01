@@ -30,23 +30,35 @@ RAW=$(
 # - User messages that mention @SAM (so SAM can respond even if SideBot hasn't replied yet)
 FILTERED=$(python3 - <<'PY'
 import json,sys,re
-raw = sys.stdin.read().splitlines()
-out=[]
-# SideBot chat sometimes contains odd encoding artifacts like "SideBot�+'SAM:".
-# Match either the clean arrow form or the artifact form, plus @SAM.
-# SideBot chat sometimes contains encoding artifacts like "SideBot�+'SAM:" or "SideBot�+'SAM:" with extra escaping.
-# Keep matching loose but targeted:
-# - any explicit @SAM mention
-# - any SideBot line that also contains "SAM" (handoff)
-want_re = re.compile(r"@SAM|(^SideBot.*SAM)")
-for line in raw:
-    line=line.strip()
-    if not line.startswith('{'):
-        continue
+
+# The Acer session jsonl sometimes contains messages whose text includes literal newlines,
+# which can cause a single JSON object to be split across multiple output lines.
+# Reconstruct JSON objects by buffering until json.loads succeeds.
+lines = sys.stdin.read().splitlines()
+objs=[]
+buf=[]
+in_obj=False
+for ln in lines:
+    if not in_obj:
+        if ln.lstrip().startswith('{'):
+            in_obj=True
+            buf=[ln]
+        else:
+            continue
+    else:
+        buf.append(ln)
+    candidate='\n'.join(buf)
     try:
-        obj=json.loads(line)
+        obj=json.loads(candidate)
     except Exception:
         continue
+    objs.append(obj)
+    buf=[]
+    in_obj=False
+
+out=[]
+want_re = re.compile(r"@SAM|(^SideBot.*SAM)")
+for obj in objs:
     if obj.get('type')!='message':
         continue
     msg=obj.get('message') or {}
@@ -57,7 +69,6 @@ for line in raw:
             if not text:
                 continue
             if want_re.search(text):
-                # Tag by role to make routing clear
                 out.append(f"{role}: {text}")
 print('\n'.join(out))
 PY

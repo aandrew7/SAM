@@ -11,7 +11,8 @@ set -euo pipefail
 
 ACER_SSH_TARGET=${ACER_SSH_TARGET:-"aandr@10.0.0.15"}
 LOCAL_PORT=${SIDEBOT_LOCAL_PORT:-18790}
-SESSION_ID=${SIDEBOT_SESSION_ID:-"803e5e1f-4864-4faf-8371-b4868a38a11e"}
+# SESSION_ID is now discovery-based; falling back to a known default if discovery fails.
+DEFAULT_SESSION_ID="803e5e1f-4864-4faf-8371-b4868a38a11e"
 SESSION_KEY=${SIDEBOT_SESSION_KEY:-"agent:main:main"}
 FROM_TAG=${SIDEBOT_FROM_TAG:-"SAM→SideBot"}
 
@@ -58,6 +59,23 @@ read_token() {
   echo -n "$token"
 }
 
+discover_session_id() {
+  local token="$1"
+  local sid
+  # Try to find the most recently active session for the main agent on the Acer.
+  sid=$(clawdbot gateway call sessions.list \
+    --url "ws://127.0.0.1:${LOCAL_PORT}" \
+    --token "$token" \
+    --params '{"limit":1}' \
+    --json 2>/dev/null | jq -r '.result.sessions[0].sessionId // empty')
+  
+  if [[ -z "$sid" ]]; then
+    echo "$DEFAULT_SESSION_ID"
+  else
+    echo "$sid"
+  fi
+}
+
 health_ok() {
   local token="$1"
   local health_timeout_ms=${SIDEBOT_HEALTH_TIMEOUT_MS:-2000}
@@ -70,6 +88,7 @@ health_ok() {
 
 send_once() {
   local token="$1"
+  local sid="$2"
   local idemp params
   idemp="sidebot-$(date +%s%N)"
 
@@ -80,7 +99,7 @@ send_once() {
 
   params=$(jq -nc \
     --arg msg "$MSG" \
-    --arg sid "$SESSION_ID" \
+    --arg sid "$sid" \
     --arg sk "$SESSION_KEY" \
     --arg idem "$idemp" \
     --argjson t "$agent_timeout_s" \
@@ -122,13 +141,17 @@ if ! health_ok "$TOKEN"; then
   }
 fi
 
+# Discover current session ID
+SID=$(discover_session_id "$TOKEN")
+
 # Try send; on auth/tunnel failure, restart tunnel once and retry.
-if ! send_once "$TOKEN"; then
+if ! send_once "$TOKEN" "$SID"; then
   tunnel --restart
   TOKEN=$(read_token)
   health_ok "$TOKEN" || {
     echo "SideBot gateway unhealthy after send failure + tunnel restart." >&2
     exit 1
   }
-  send_once "$TOKEN"
+  SID=$(discover_session_id "$TOKEN")
+  send_once "$TOKEN" "$SID"
 fi
